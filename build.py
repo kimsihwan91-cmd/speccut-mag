@@ -193,6 +193,8 @@ def head(title, desc, rel, canonical, jsonld, og_type="website"):
         '<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">\n'
         '<meta name="theme-color" content="#0E0F11" media="(prefers-color-scheme: dark)">\n'
         '<meta name="robots" content="index,follow">\n'
+        '<meta name="google-site-verification" content="5RvsvsR64VHCj_TL8sM86ozY5esU7T32fuI7zP2XYZs">\n'
+        '<meta name="naver-site-verification" content="ee0d6a6a05c3c4f27ab85a658deb6623bc2fd6d7">\n'
         f'<link rel="canonical" href="{esc(canonical)}">\n'
         f'<meta property="og:type" content="{og_type}">\n'
         f'<meta property="og:site_name" content="{esc(CONFIG["brand"])}">\n'
