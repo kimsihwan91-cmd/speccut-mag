@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://speccut-mag.vercel.app/sitemap.xml
