@@ -82,6 +82,7 @@ OVERFLOW_JS = """() => {
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
     if (el.classList.contains('skip')) continue;
     if (clipped(el)) continue;
+    if (inScroller(el)) continue;  /* intentional horizontal-scroll tab strip / tables */
     const r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) continue;
     if (r.right > vw + 0.5) {
@@ -308,7 +309,7 @@ with sync_playwright() as pw:
     pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='networkidle')
     pg.wait_for_timeout(300)
     bg = pg.evaluate("() => getComputedStyle(document.body).backgroundColor")
-    check(G, 'prefers-color-scheme: dark → 배경 #0B0F17', bg == 'rgb(11, 15, 23)', bg)
+    check(G, 'prefers-color-scheme: dark → 배경 #0E0F11', bg == 'rgb(14, 15, 17)', bg)
     check(G, '다크 모드 아이콘 선 전환', pg.locator('.ico-sun').first.is_visible() and not pg.locator('.ico-moon').first.is_visible())
     no_overflow(pg, G, '홈 390 다크')
     pg.screenshot(path=os.path.join(SHOTS, 'home-mobile-dark.png'))
@@ -316,7 +317,7 @@ with sync_playwright() as pw:
     pg.locator('[data-theme-toggle]').click(); pg.wait_for_timeout(150)
     check(G, '토글 → data-theme=light', pg.evaluate("() => document.documentElement.getAttribute('data-theme')") == 'light')
     bg2 = pg.evaluate("() => getComputedStyle(document.body).backgroundColor")
-    check(G, '토글 후 배경 #F6F7F9', bg2 == 'rgb(246, 247, 249)', bg2)
+    check(G, '토글 후 배경 #FFFFFF', bg2 == 'rgb(255, 255, 255)', bg2)
     pg.reload(wait_until='networkidle'); pg.wait_for_timeout(200)
     check(G, '새로고침 후에도 라이트 유지', pg.evaluate("() => document.documentElement.getAttribute('data-theme')") == 'light')
     pg.locator('[data-theme-toggle]').click(); pg.wait_for_timeout(150)
