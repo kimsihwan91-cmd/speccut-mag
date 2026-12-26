@@ -14,6 +14,7 @@ import shutil
 from content import (
     CONFIG, BRANDS, CURATIONS, ALL_FILTERS, FILTER_LABEL, DISCLOSURE, ARTICLES,
 )
+from content.common import COUPANG_DISCLOSURE, PARTNER_PRODUCTS
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.join(ROOT, "site")
@@ -239,13 +240,86 @@ def header(home_href: str) -> str:
 """
 
 
-def slot_html() -> str:
-    pid = esc(CONFIG["coupang_partner_id"])
+def aff_bar() -> str:
+    """Page-top Coupang Partners disclosure bar (shown on every page with affiliate links)."""
     return f"""
-<aside class="slot" data-coupang-slot data-partner="{pid}" aria-label="제휴 링크 슬롯">
-  <span class="slot-badge">파트너 슬롯 · 쿠팡 파트너스 <span class="mono">{pid}</span></span>
-  <span class="slot-desc">승인·상품 링크가 생성되면 이 자리에 최저가 확인 링크가 연결됩니다. 현재는 슬롯만 표기합니다.</span>
-</aside>
+<div class="aff-bar" role="note" aria-label="쿠팡 파트너스 대가성 안내">
+  <div class="container aff-bar-inner">
+    <span class="aff-bar-tag">광고</span>
+    <p>{esc(COUPANG_DISCLOSURE)}</p>
+  </div>
+</div>
+"""
+
+
+def buy_link(key: str, label: str = "쿠팡 가격 확인") -> str:
+    p = PARTNER_PRODUCTS[key]
+    return (
+        '<div class="buy-inline-wrap"><a class="buy-link" '
+        f'href="{esc(p["link"])}" target="_blank" rel="noopener nofollow sponsored" '
+        f'data-coupang-link="{esc(key)}">{esc(label)} <span aria-hidden="true">↗</span></a></div>'
+    )
+
+
+def buy_box(keys, title: str, note: str = "") -> str:
+    pid = esc(CONFIG["coupang_partner_id"])
+    rows = ""
+    for k in keys:
+        p = PARTNER_PRODUCTS[k]
+        rows += f"""
+  <li class="buy-item">
+    <div class="buy-info">
+      <span class="buy-name">{esc(p['name'])}</span>
+      <span class="buy-price">{esc(p['price'])} <em>{esc(p['meta'])}</em></span>
+    </div>
+    <a class="buy-link" href="{esc(p['link'])}" target="_blank" rel="noopener nofollow sponsored" data-coupang-link="{esc(k)}">쿠팡 가격 확인 <span aria-hidden="true">↗</span></a>
+  </li>"""
+    note_html = f'<span class="buy-box-note">{esc(note)}</span>' if note else ""
+    return f"""
+<div class="buy-box" data-affiliate="coupang" data-partner="{pid}">
+  <div class="buy-box-head">
+    <span class="buy-box-title">{esc(title)}</span>{note_html}
+  </div>
+  <ul class="buy-list">{rows}
+  </ul>
+  <p class="buy-box-disc">{esc(COUPANG_DISCLOSURE)} <span class="buy-box-sub">가격은 본문 확인일 기준 · 버튼을 누르면 쿠팡 검색 결과로 이동합니다.</span></p>
+</div>
+"""
+
+
+BUY_RE = re.compile(r"<!--BUY:([a-z0-9\-]+(?:,[a-z0-9\-]+)*):(.*?)-->")
+BUYLINK_RE = re.compile(r"<!--BUYLINK:([a-z0-9\-]+)-->")
+
+
+def expand_buy_markers(body: str) -> str:
+    for m in BUY_RE.finditer(body):
+        for k in m.group(1).split(","):
+            if k not in PARTNER_PRODUCTS:
+                raise KeyError(f"unknown partner product key: {k}")
+    for m in BUYLINK_RE.finditer(body):
+        if m.group(1) not in PARTNER_PRODUCTS:
+            raise KeyError(f"unknown partner product key: {m.group(1)}")
+    body = BUY_RE.sub(lambda m: buy_box(m.group(1).split(","), m.group(2), note="본문 확인일 기준"), body)
+    body = BUYLINK_RE.sub(lambda m: buy_link(m.group(1)), body)
+    return body
+
+
+def partner_hub() -> str:
+    blocks = ""
+    for a in ARTICLES:
+        blocks += f"""
+<div class="hub-group">
+  <h3 class="hub-heading"><a href="posts/{a['slug']}.html">{esc(a['card_title'])}</a></h3>
+  {buy_box(a["products"], "쿠팡 가격 확인", note="본문 확인일 기준")}
+</div>"""
+    return f"""
+<section class="container section partner-hub" id="shop" aria-label="이번 호 상품 쿠팡 가격 확인">
+  <div class="section-head">
+    <div><p class="eyebrow">SHOP THE ISSUE</p><h2 class="section-title">이번 호에 다룬 상품 11종</h2></div>
+    <p class="section-sub">쿠팡 파트너스 검색 링크 · 가격은 본문 확인일 기준</p>
+  </div>
+  {blocks}
+</section>
 """
 
 
@@ -398,6 +472,7 @@ def render_home():
             jsonld,
         )
         + header("index.html")
+        + aff_bar()
         + f"""
 <main id="main">
   <section class="hero container">
@@ -444,9 +519,7 @@ def render_home():
     </div>
   </section>
 
-  <div class="container slot-wrap">
-    {slot_html()}
-  </div>
+  {partner_hub()}
 </main>
 """
         + footer("index.html")
@@ -560,7 +633,7 @@ def render_article(a):
         ],
     }
 
-    body_with_tail = a["body"] + render_faq(a) + render_sources(a)
+    body_with_tail = expand_buy_markers(a["body"]) + render_faq(a) + render_sources(a)
 
     return (
         head(
@@ -572,6 +645,7 @@ def render_article(a):
             og_type="article",
         )
         + header("../index.html")
+        + aff_bar()
         + f"""
 <div class="progress" id="progress" aria-hidden="true"></div>
 <main id="main">
@@ -605,7 +679,7 @@ def render_article(a):
 {body_with_tail}
       </div>
 
-      {slot_html()}
+      {buy_box(a["products"], "이 글의 상품 — 쿠팡 가격 확인", note="본문 확인일 기준")}
       {render_related(a)}
 
       <div class="back-home"><a class="btn-ghost" href="../index.html">← {esc(cfg['brand'])} 홈으로</a></div>

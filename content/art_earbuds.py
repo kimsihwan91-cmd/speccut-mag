@@ -13,6 +13,7 @@ ARTICLE = {
     "updated": "2026-12-24",
     "read_min": 8,
     "hero_kind": "earbuds",
+    "products": ["airpods-pro-3", "buds4-pro", "buds3-pro"],
     "key_facts": ["27.2만 vs 30.8만", "8h vs 6h", "둘 다 IP57"],
     "summary": [
         "<strong>12월 실판매가는 역전됐다.</strong> 12월 24일 다나와 정품 최저가 기준 에어팟 프로 3가 272,290원, 갤럭시 버즈4 프로가 30만 원대 초반(12월 18일 308,410원)이다. 출시가(369,000원 vs 359,000원)와 반대 순서다.",
@@ -21,6 +22,8 @@ ARTICLE = {
     ],
     "body": """
 <p class="lede">무선이어폰은 스펙표만 보면 다 비슷해 보인다. 그런데 2026년 연말 한국 시장에서 실제로 결제하게 되는 가격을 놓고 보면 이야기가 달라진다. 2026년 3월에 나온 갤럭시 버즈4 프로는 아직 30만 원을 넘고, 2025년 9월에 나온 에어팟 프로 3는 27만 원대까지 내려왔다. 이 글은 제조사 공식 사양과 12월 24일 가격 비교 자료만으로 두 모델, 그리고 스테디셀러 버즈3 프로의 차이를 정리한다.</p>
+
+<!--BUY:airpods-pro-3,buds4-pro,buds3-pro:이 글에서 비교한 무선이어폰 3종 — 쿠팡 가격 확인-->
 
 <h2 id="price">1. 12월 실판매가: 출시가와 순위가 뒤집혔다</h2>
 <p>출시가는 에어팟 프로 3가 369,000원, 버즈4 프로가 359,000원으로 에어팟이 1만 원 비쌌다. 9개월 넘게 팔린 에어팟 프로 3의 할인이 깊어지면서 12월에는 순서가 뒤집혔다.</p>
@@ -111,18 +114,21 @@ ARTICLE = {
     <h3>에어팟 프로 3</h3>
     <p class="verdict-price">272,290원~ (12/24 정품 최저)</p>
     <p>IP57, 심박수 측정, 더 가벼운 8시간 배터리. 아이폰과 붙였을 때 기능 손실이 0이다.</p>
+    <!--BUYLINK:airpods-pro-3-->
   </div>
   <div class="verdict-card">
     <span class="verdict-tag">갤럭시 + 통화·음질</span>
     <h3>갤럭시 버즈4 프로</h3>
     <p class="verdict-price">308,410원~ (12/18 정품 최저)</p>
     <p>24bit/96kHz·슈퍼 클리어 콜·헤드 제스처 등 갤럭시 전용 기능을 다 쓰는 쪽. 케이스 포함 26시간.</p>
+    <!--BUYLINK:buds4-pro-->
   </div>
   <div class="verdict-card">
     <span class="verdict-tag">예산 20만 원대</span>
     <h3>갤럭시 버즈3 프로</h3>
     <p class="verdict-price">215,000원~ (12/24 정품 최저)</p>
     <p>2024년 모델이지만 ANC·IP57·6시간 배터리·2-way 드라이버는 최신과 같은 급. 10만 원이 더 중요하다면 이쪽.</p>
+    <!--BUYLINK:buds3-pro-->
   </div>
   <div class="verdict-card">
     <span class="verdict-tag">아이폰 + 갤럭시 기기 병행</span>

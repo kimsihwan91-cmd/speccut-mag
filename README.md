@@ -7,7 +7,7 @@
 
 | 경로 | 내용 |
 | --- | --- |
-| `site/index.html` | 홈 (히어로, 브랜드/큐레이션 알약 필터, 글 카드 3장, 브랜드관 6 + 큐레이션 3, 발행 원칙, 제휴 슬롯) |
+| `site/index.html` | 홈 (히어로, 브랜드/큐레이션 알약 필터, 글 카드 3장, 브랜드관 6 + 큐레이션 3, 발행 원칙, 이번 호 상품 쿠팡 가격 확인) |
 | `site/posts/airpods-pro-3-vs-buds4-pro-2026.html` | 글 1 · APPLE / SAMSUNG (에어팟 프로 3 vs 갤럭시 버즈4 프로 + 버즈3 프로) |
 | `site/posts/dryer-vacuum-spec-numbers-guide.html` | 글 2 · DYSON / LG (무선청소기 흡입력 W·무게·소음, BLDC 드라이기 시험, HD15 vs 에어듀) |
 | `site/posts/desk-value-picks-30k-50k.html` | 글 3 · ⚡ 가성비 끝판왕 (K380s · 미지아 1S · G304 · 벨킨 70W) |
@@ -68,17 +68,25 @@ Playwright는 `http://127.0.0.1:8171` 로컬 서버에서만 접속하고, 외�
   - 각 제품 단점: 얕은 키감·숫자패드 없음 / 해외구매 A/S 제한·장착 두께·곡률 / 99g 무게·AA 건전지 / 케이블 미포함·출력 분배
 - 모든 글: 가격 확인 날짜 표기, "가짜 후기·임의 평점·연출 수치" 0건. 출처는 본문 하단에 URL 포함 28건.
 
-## 6. 제휴 링크 슬롯 (현재 플레이스홀더)
+## 6. 쿠팡 파트너스 제휴 링크 (2026-12-26 실삽입 · 라이브)
 
-- 홈 하단·각 글 하단에 `aside.slot[data-coupang-slot][data-partner="AF4104738"]` 슬롯이 있다.
-- 현재는 **비활성 슬롯**(`span.slot-btn[aria-disabled=true]`, "최저가 확인 링크 자리입니다")이며, 실제 쿠팡 파트너스 링크는 넣지 않았다(가짜 URL 금지).
-- 연결 시: `build.py`의 `slot_html()`에서 상품별 실제 파트너스 링크(`https://link.coupang.com/...`)를 넣고, 문구를 "쿠팡 최저가 확인 →"으로 바꾸면 된다. `AF4104738`은 공정위 대가성 문구(`content/common.py` → `DISCLOSURE`)와 푸터에 이미 들어가 있다.
+- **승인 링크 11종** — 전부 `https://link.coupang.com/a/...` (`lptag=AF4104738`). 상품명 검색 결과로 넘어가는 변환 링크(상세 직링크 아님). 링크·표기 가격·검색어는 `content/common.py`의 `PARTNER_PRODUCTS` 한 곳에 있다.
+- **배치** — 모든 제휴 링크는 `target="_blank" rel="noopener nofollow sponsored"` + `data-coupang-link="<상품키>"`.
+  - 홈: 하단 `#shop` 「이번 호에 다룬 상품 11종」 — 글별 3 / 4 / 4종 박스.
+  - 글: `content/art_*.py` 본문의 `<!--BUY:key1,key2:제목-->`(박스) · `<!--BUYLINK:key-->`(인라인 버튼) 마커를 `build.py`가 렌더링. 상단(lede 아래) · 본문 중간(비교·추천 섹션) · 하단(관련 글 위) 3곳.
+- **공정위 대가성 문구** — 표준 문구 `이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.` (`content/common.py` → `COUPANG_DISCLOSURE`).
+  - 모든 페이지 헤더 바로 아래 `.aff-bar` 상단 고지 + 모든 `.buy-box` 하단 인접 고지 + 푸터 `#disclosure`.
+- 제휴 상품 매핑:
+  - 글 1(무선이어폰): 에어팟 프로 3 `jMNoZKL7bE` · 버즈4 프로 `jMNqazpQ84` · 버즈3 프로 `jMNqYB1m8a`
+  - 글 2(드라이기·청소기): 다이슨 Gen5 `jMNrOtJthQ` · LG A9S AX9984GE `jMNsrUpDz2` · LG A9S AX947AWE `jMNs1F9CP6` · 다이슨 슈퍼소닉 HD15 `jMNtAUBodg`
+  - 글 3(데스크): 로지텍 K380s `jMNt5xwjXE` · 샤오미 미지아 조명 1S `jMNuI7ZLHw` · 로지텍 G304 `jMNvAhWW5c` · 벨킨 70W `jMNwaj4wdE`
+- 빈 '0' 탭(SONY 등)은 그대로 둠(숨김 여부 추후 결정).
 
 ## 7. 배포 상태 체크리스트 (2026-12-24 라이브 배포 완료)
 
 - [x] `content/common.py`의 `base_url`을 `https://speccut-mag.vercel.app`으로 교체 후 `python3 build.py` (canonical·OG·sitemap·robots 일괄 갱신)
 - [x] 공개 Vercel 배포 — https://speccut-mag.vercel.app (Vercel Hobby ₩0, 배포 `dpl_J2gGUsHe2nWMNCRbRzSYj3Tdu9NX`), GitHub 소스: https://github.com/kimsihwan91-cmd/speccut-mag
-- [ ] 쿠팡 파트너스 실제 링크 생성 → `slot_html()` 교체 (사이트 등록/승인 필요할 수 있음)
+- [x] 쿠팡 파트너스 실제 링크 11종 삽입 (2026-12-26)
 - [ ] Google Search Console / 네이버 서치어드바이저 등록·sitemap 제출
 - [ ] (선택) 애드센스 코드 삽입 자리 — 현재 미삽입 (승인 전)
 

@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 os.environ['LD_LIBRARY_PATH'] = '/workspace/work/chromedeps/sys/usr/lib/x86_64-linux-gnu:' + os.environ.get('LD_LIBRARY_PATH', '')
 from playwright.sync_api import sync_playwright
 
-ROOT = '/workspace/work/channel-tech'
+ROOT = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.join(ROOT, 'site')
 PORT = 8171
 CH = '/workspace/work/chrome/chrome-headless-shell-linux64/chrome-headless-shell'
@@ -29,6 +29,28 @@ SLUGS = [
 ]
 
 RESULTS = []
+
+
+SPECCUT_HTML = None
+BUY_LINKS = {
+    'airpods-pro-3': 'https://link.coupang.com/a/jMNoZKL7bE',
+    'buds4-pro': 'https://link.coupang.com/a/jMNqazpQ84',
+    'buds3-pro': 'https://link.coupang.com/a/jMNqYB1m8a',
+    'dyson-gen5': 'https://link.coupang.com/a/jMNrOtJthQ',
+    'lg-a9s-ax9984ge': 'https://link.coupang.com/a/jMNsrUpDz2',
+    'lg-a9s-ax947awe': 'https://link.coupang.com/a/jMNs1F9CP6',
+    'dyson-hd15': 'https://link.coupang.com/a/jMNtAUBodg',
+    'logitech-k380s': 'https://link.coupang.com/a/jMNt5xwjXE',
+    'xiaomi-light-1s': 'https://link.coupang.com/a/jMNuI7ZLHw',
+    'logitech-g304': 'https://link.coupang.com/a/jMNvAhWW5c',
+    'belkin-70w': 'https://link.coupang.com/a/jMNwaj4wdE',
+}
+ARTICLE_LINKS = {
+    'airpods-pro-3-vs-buds4-pro-2026': ['airpods-pro-3', 'buds4-pro', 'buds3-pro'],
+    'dryer-vacuum-spec-numbers-guide': ['dyson-gen5', 'lg-a9s-ax9984ge', 'lg-a9s-ax947awe', 'dyson-hd15'],
+    'desk-value-picks-30k-50k': ['logitech-k380s', 'xiaomi-light-1s', 'logitech-g304', 'belkin-70w'],
+}
+DISCLOSURE_TEXT = '이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.'
 
 
 def check(group, name, ok, detail=''):
@@ -174,6 +196,28 @@ check(G, 'robots.txt Allow + Sitemap', 'Allow: /' in robots and 'Sitemap: https:
 for rel, h in html_all.items():
     check(G, f'SEO 메타 완비 · {rel}', all(x in h for x in ['<meta name="description"', 'property="og:title"', 'property="og:description"', 'property="og:url"', 'rel="canonical"', 'application/ld+json', 'name="twitter:card"']))
 
+# ---------------------------------------------------------------- 쿠팡 파트너스 실링크
+GA = '쿠팡:정적'
+all_hrefs = re.findall(r'href="(https://link\.coupang\.com/a/[A-Za-z0-9]+)"', ''.join(html_all.values()))
+check(GA, '단일 11개 링크 전부 사이트에 존재', set(all_hrefs) == set(BUY_LINKS.values()), str(sorted(set(BUY_LINKS.values()) - set(all_hrefs))))
+check(GA, '어떤 페이지에도 모든 링크 href에 target=_blank + rel="noopener nofollow sponsored"', all(
+    'target="_blank" rel="noopener nofollow sponsored" data-coupang-link=' in tag
+    for h in html_all.values() for tag in re.findall(r'<a[^>]*link\.coupang\.com[^>]*>', h)))
+check(GA, '빈 제휴 슬롯·플레이스홀더 제거', not any(('파트너 슬롯' in h or '슬롯만 표기' in h or 'data-coupang-slot' in h) for h in html_all.values()))
+for rel, h in html_all.items():
+    bar = re.search(r'<div class="aff-bar"[^>]*>(.*?)</div>\s*</div>', h, flags=re.S)
+    check(GA, f'상단 대가성 문구(표준 문구 그대로) · {rel}', bool(bar) and DISCLOSURE_TEXT in bar.group(1), (bar.group(1)[:120] if bar else '없음'))
+    check(GA, f'모든 제휴 박스에 대가성 문구 인접 · {rel}', h.count('class="buy-box-disc">' + DISCLOSURE_TEXT) == h.count('class="buy-box"'), f"box={h.count('class=\"buy-box\"')} disc={h.count('buy-box-disc')}")
+    check(GA, f'푸터 대가성 문구 + 파트너 ID · {rel}', DISCLOSURE_TEXT in h and 'AF4104738' in h)
+check(GA, '홈 링크 = 11개 상품 전부', set(re.findall(r'href="(https://link\.coupang\.com/a/[A-Za-z0-9]+)"', html_all['index.html'])) == set(BUY_LINKS.values()))
+for s, keys in ARTICLE_LINKS.items():
+    h = html_all[f'posts/{s}.html']
+    got = set(re.findall(r'href="(https://link\.coupang\.com/a/[A-Za-z0-9]+)"', h))
+    want = {BUY_LINKS[k] for k in keys}
+    check(GA, f'글 링크 매칭(누락·잘못된 상품 링크 0) · {s}', got == want, f'got={len(got)} want={len(want)} diff={sorted(got ^ want)}')
+    check(GA, f'상단·중간·하단 CTA 각 1개 이상 · {s}', h.count('class="buy-box"') >= 2 and 'class="buy-inline-wrap"' in h, f"box={h.count('class=\"buy-box\"')} inline={h.count('buy-inline-wrap')}")
+check(GA, '링크가 다른 글 상품에 섞이지 않음(교집합 0)', not (set(re.findall(r'href="(https://link\.coupang\.com/a/[A-Za-z0-9]+)"', html_all['posts/airpods-pro-3-vs-buds4-pro-2026.html'])) & set(re.findall(r'href="(https://link\.coupang\.com/a/[A-Za-z0-9]+)"', html_all['posts/desk-value-picks-30k-50k.html']))))
+
 # JSON-LD validity
 for rel, h in html_all.items():
     m = re.search(r'<script type="application/ld\+json">(.*?)</script>', h, flags=re.S)
@@ -203,8 +247,10 @@ with sync_playwright() as pw:
     check(G, '기본 상태 전체 3편 표시', pg.evaluate('window.SPECCUT.getState()')['visible'] == SLUGS, str(pg.evaluate('window.SPECCUT.getState()')))
     check(G, '필터 알약: 전체 + 브랜드 6 + 큐레이션 3 = 10개', pg.locator('.pill[data-filter]').count() == 10, str(pg.locator('.pill[data-filter]').count()))
     check(G, '브랜드관 타일 6개 + 큐레이션 타일 3개', pg.locator('#brands .dir-tile').count() == 9, str(pg.locator('#brands .dir-tile').count()))
-    check(G, '쿠팡 파트너스 슬롯 + AF4104738', pg.locator('[data-coupang-slot]').count() == 1 and 'AF4104738' in pg.locator('[data-coupang-slot]').first.inner_text())
-    check(G, '공정위 대가성 안내 푸터', '쿠팡 파트너스' in pg.locator('#disclosure').inner_text() and '수수료' in pg.locator('#disclosure').inner_text())
+    check(G, '쿠팡 실링크 11종 + 상단 대가성 문구',
+          set(pg.evaluate("() => Array.from(document.querySelectorAll('a[href*=\"link.coupang.com\"]')).map(a => a.href)")) == set(BUY_LINKS.values())
+          and DISCLOSURE_TEXT in pg.locator('.aff-bar').inner_text() and pg.locator('.aff-bar').first.is_visible())
+    check(G, '공정위 대가성 안내 푸터', '쿠팡 파트너스' in pg.locator('#disclosure').inner_text() and '수수료' in pg.locator('#disclosure').inner_text() and DISCLOSURE_TEXT in pg.locator('#disclosure').inner_text())
     check(G, '폰트 Pretendard 로드', pg.evaluate("() => document.fonts.check('16px \"Pretendard Variable\"')") is True, str(pg.evaluate("() => document.fonts.status")))
     check(G, '외부 <img> 0개', pg.evaluate('document.images.length') == 0)
     no_overflow(pg, G, '홈 390 라이트')
@@ -263,7 +309,12 @@ with sync_playwright() as pw:
             check(G, f'목차 링크 {n_toc}개 전부 대상 존재', n_toc >= 5 and targets_ok, str(n_toc))
             check(G, '스펙 비교표 1개 이상', pg.locator('.prose table').count() >= 1, str(pg.locator('.prose table').count()))
             check(G, '출처 링크 https', pg.evaluate("() => Array.from(document.querySelectorAll('.sources-list a')).every(a => a.href.startsWith('https://'))"))
-            check(G, '제휴 슬롯 + 대가성 안내', pg.locator('[data-coupang-slot]').count() == 1 and '쿠팡 파트너스' in pg.locator('#disclosure').inner_text())
+            hrefs = pg.evaluate("() => Array.from(document.querySelectorAll('.buy-box a, .buy-inline-wrap a')).map(a => a.href)")
+            want = {BUY_LINKS[k] for k in ARTICLE_LINKS[slug]}
+            check(G, f'제휴 실링크 {len(want)}종 정확 매칭 · 상단 대가성 문구', set(hrefs) == want and DISCLOSURE_TEXT in pg.locator('.aff-bar').inner_text() and '쿠팡 파트너스' in pg.locator('#disclosure').inner_text(), str(sorted(set(hrefs) ^ want)))
+            check(G, '제휴 링크 새 탭 + sponsored', pg.evaluate("() => Array.from(document.querySelectorAll('a[href*=\"link.coupang.com\"]')).every(a => a.target === '_blank' && a.rel.includes('nofollow') && a.rel.includes('sponsored') && a.rel.includes('noopener'))"))
+            check(G, '문구만 있던 슬롯 잔존 0', pg.locator('[data-coupang-slot], .slot').count() == 0)
+            check(G, '제휴 박스 대가성 문구 인접', pg.evaluate("() => Array.from(document.querySelectorAll('.buy-box-disc')).every(p => p.textContent.includes('%s'))" % DISCLOSURE_TEXT))
             check(G, '관련 글 2개', pg.locator('.related-card').count() == 2, str(pg.locator('.related-card').count()))
             check(G, '외부 요청 0건', len(EXTERNAL_REQS) == 0, str(EXTERNAL_REQS[:3]))
             no_overflow(pg, G, f'기사{i+1} 상단 390 {scheme}')
