@@ -216,7 +216,25 @@ for s, keys in ARTICLE_LINKS.items():
     want = {BUY_LINKS[k] for k in keys}
     check(GA, f'글 링크 매칭(누락·잘못된 상품 링크 0) · {s}', got == want, f'got={len(got)} want={len(want)} diff={sorted(got ^ want)}')
     check(GA, f'상단·중간·하단 CTA 각 1개 이상 · {s}', h.count('class="buy-box"') >= 2 and 'class="buy-inline-wrap"' in h, f"box={h.count('class=\"buy-box\"')} inline={h.count('buy-inline-wrap')}")
-check(GA, '링크가 다른 글 상품에 섞이지 않음(교집합 0)', not (set(re.findall(r'href="(https://link\.coupang\.com/a/[A-Za-z0-9]+)"', html_all['posts/airpods-pro-3-vs-buds4-pro-2026.html'])) & set(re.findall(r'href="(https://link\.coupang\.com/a/[A-Za-z0-9]+)"', html_all['posts/desk-value-picks-30k-50k.html']))))
+    check(G, '링크가 다른 글 상품에 섞이지 않음(교집합 0)', not (set(re.findall(r'href="(https://link\.coupang\.com/a/[A-Za-z0-9]+)"', html_all['posts/airpods-pro-3-vs-buds4-pro-2026.html'])) & set(re.findall(r'href="(https://link\.coupang\.com/a/[A-Za-z0-9]+)"', html_all['posts/desk-value-picks-30k-50k.html']))))
+
+# ---------------------------------------------------------------- 빈 0 탭 숨김 + 드라이기 영상 링크
+GV = '숨김·영상:정적'
+home_h = html_all['index.html']
+check(GV, '빈 0 탭 숨김: SONY·숨은 데스크템·삶의 질 상승템이 홈에 없음',
+      not any(x in home_h for x in ['data-filter="sony"', 'data-filter="desk"', 'data-filter="indie"', 'data-filter-jump="sony"', 'data-filter-jump="desk"', 'data-filter-jump="indie"']))
+check(GV, '빈 탭 조건: 브랜드 5 + 큐레이션 1 알약만 · 타일 6개',
+      home_h.count('class="pill"') == 7 and home_h.count('class="dir-tile') == 6, f"pill={home_h.count('class=\"pill\"')} tile={home_h.count('class=\"dir-tile')}")
+check(GV, '빈 탭 데이터(BRANDS/CURATIONS)는 유지되어 글 추가 시 자동 복귀', 'sony' in open(os.path.join(ROOT, 'content', 'common.py'), encoding='utf-8').read() and 'SONY' not in home_h)
+dryer_h = html_all['posts/dryer-vacuum-spec-numbers-guide.html']
+TT = 'https://www.tiktok.com/@odapnote_kr/video/7722063491481292053'
+IG = 'https://www.instagram.com/odapnote_kr/reel/DhPw9P8hzfh'
+check(GV, '드라이기 글 1분 영상 블록 + 틱톡·인스타 링크', '"watch"' in dryer_h or 'class="watch"' in dryer_h)
+check(GV, '드라이기 영상 링크 2종 href 정확', f'href="{TT}"' in dryer_h and f'href="{IG}"' in dryer_h)
+check(GV, '영상 링크 새 탭 + noopener+ noreferrer, sponsored 아님',
+      all('target="_blank" rel="noopener noreferrer"' in tag for tag in re.findall(r'<a[^>]*class="watch-link"[^>]*>', dryer_h)))
+check(GV, '영상 링크는 다른 글에는 없음', not any(('odapnote_kr/video/7722063491481292053' in html_all[f'posts/{s}.html'] or 'odapnote_kr/reel/DhPw9P8hzfh' in html_all[f'posts/{s}.html']) for s in SLUGS if s != 'dryer-vacuum-spec-numbers-guide'))
+check(GV, '목차에 영상 블록 링크 포함', 'href="#watch-title"' in dryer_h)
 
 # JSON-LD validity
 for rel, h in html_all.items():
@@ -243,10 +261,14 @@ with sync_playwright() as pw:
     check(G, '타이틀 SPECCUT·스펙컷', 'SPECCUT' in pg.title() and '스펙컷' in pg.title(), pg.title())
     check(G, '헤더 브랜드명 SPECCUT + 서브', 'SPECCUT' in pg.locator('.site-header .brand-name').first.inner_text() and '거품 빼고 핵심만' in pg.locator('.site-header .brand-sub').first.inner_text())
     check(G, 'hero 카피 "거품 빼고, 스펙만."', '거품 빼고' in pg.locator('.hero-title').inner_text() and '스펙만' in pg.locator('.hero-title').inner_text())
+    hero_box = pg.evaluate("() => { const r = document.querySelector('.hero-title').getBoundingClientRect(); return {l: Math.round(r.left), r: Math.round(r.right), vw: window.innerWidth}; }")
+    check(G, 'hero 타이틀 좌우 잘림 0 (좌 ≥ 12px)', hero_box['l'] >= 12 and hero_box['r'] <= hero_box['vw'] - 12, json.dumps(hero_box))
     check(G, '발행 글 카드 3장', pg.locator('.article-card').count() == 3, str(pg.locator('.article-card').count()))
     check(G, '기본 상태 전체 3편 표시', pg.evaluate('window.SPECCUT.getState()')['visible'] == SLUGS, str(pg.evaluate('window.SPECCUT.getState()')))
-    check(G, '필터 알약: 전체 + 브랜드 6 + 큐레이션 3 = 10개', pg.locator('.pill[data-filter]').count() == 10, str(pg.locator('.pill[data-filter]').count()))
-    check(G, '브랜드관 타일 6개 + 큐레이션 타일 3개', pg.locator('#brands .dir-tile').count() == 9, str(pg.locator('#brands .dir-tile').count()))
+    check(G, '필터 알약: 전체 + 글 있는 탭 6개(브랜드 5 + 큐레이션 1) = 7개', pg.locator('.pill[data-filter]').count() == 7, str(pg.locator('.pill[data-filter]').count()))
+    check(G, '브랜드관 타일 5개 + 큐레이션 타일 1개 = 6개', pg.locator('#brands .dir-tile').count() == 6, str(pg.locator('#brands .dir-tile').count()))
+    check(G, '빈 0 탭 숨김(SONY·숨은 데스크템·삶의 질 상승템 알약·타일 0)',
+          pg.locator('.pill[data-filter="sony"], .pill[data-filter="desk"], .pill[data-filter="indie"], [data-filter-jump="sony"], [data-filter-jump="desk"], [data-filter-jump="indie"]').count() == 0)
     check(G, '쿠팡 실링크 11종 + 상단 대가성 문구',
           set(pg.evaluate("() => Array.from(document.querySelectorAll('a[href*=\"link.coupang.com\"]')).map(a => a.href)")) == set(BUY_LINKS.values())
           and DISCLOSURE_TEXT in pg.locator('.aff-bar').inner_text() and pg.locator('.aff-bar').first.is_visible())
@@ -272,18 +294,10 @@ with sync_playwright() as pw:
     pg.locator('.pill[data-filter="value"]').click(); pg.wait_for_timeout(150)
     check(G, '가성비 끝판왕 → 1편(기사3)', pg.evaluate('window.SPECCUT.getState()')['visible'] == [SLUGS[2]])
     no_overflow(pg, G, '필터 결과(가성비)')
-    pg.locator('.pill[data-filter="sony"]').click(); pg.wait_for_timeout(150)
-    st = pg.evaluate('window.SPECCUT.getState()')
-    check(G, 'SONY(글 0) → 빈 상태 표시', st['visible'] == [] and st['emptyShown'] and st['countText'] == 'SONY 0편', json.dumps(st, ensure_ascii=False))
-    check(G, '빈 상태 문구 보임', '준비 중' in pg.locator('#emptyState').inner_text())
-    no_overflow(pg, G, '빈 상태')
-    pg.locator('[data-filter-reset]').click(); pg.wait_for_timeout(150)
-    check(G, '전체 글 보기 → 3편 복귀', pg.evaluate('window.SPECCUT.getState()')['visible'] == SLUGS)
-    pg.locator('[data-filter-jump="desk"]').click(); pg.wait_for_timeout(500)
-    st = pg.evaluate('window.SPECCUT.getState()')
-    check(G, '숨은 데스크템 타일 → 0편 빈 상태 + articles로 스크롤', st['filter'] == 'desk' and st['emptyShown'] and pg.evaluate("() => window.scrollY > 100"), json.dumps(st, ensure_ascii=False))
+    check(G, '빈 상태 영역은 숨김 상태로 유지', pg.locator('#emptyState').is_hidden())
     pg.locator('.pill[data-filter="all"]').click(); pg.wait_for_timeout(150)
     check(G, '전체 필터 복귀', pg.evaluate('window.SPECCUT.getState()')['visible'] == SLUGS)
+    check(G, '전체 필터 복귀 후 전 편 표시', pg.evaluate('window.SPECCUT.getState()')['total'] == 3)
 
     # card link → article
     pg.locator('.article-card[data-article="%s"] .card-title a' % SLUGS[0]).click()
@@ -315,6 +329,11 @@ with sync_playwright() as pw:
             check(G, '제휴 링크 새 탭 + sponsored', pg.evaluate("() => Array.from(document.querySelectorAll('a[href*=\"link.coupang.com\"]')).every(a => a.target === '_blank' && a.rel.includes('nofollow') && a.rel.includes('sponsored') && a.rel.includes('noopener'))"))
             check(G, '문구만 있던 슬롯 잔존 0', pg.locator('[data-coupang-slot], .slot').count() == 0)
             check(G, '제휴 박스 대가성 문구 인접', pg.evaluate("() => Array.from(document.querySelectorAll('.buy-box-disc')).every(p => p.textContent.includes('%s'))" % DISCLOSURE_TEXT))
+            if slug == 'dryer-vacuum-spec-numbers-guide':
+                check(G, '드라이기 1분 영상 블록 보임 + 링크 2개', pg.locator('.watch').is_visible() and pg.locator('.watch-link').count() == 2 and pg.evaluate("() => Array.from(document.querySelectorAll('.watch-link')).every(a => a.target === '_blank' && a.rel.includes('noopener'))"))
+                pg.locator('.watch').scroll_into_view_if_needed(); pg.wait_for_timeout(200)
+                no_overflow(pg, G, f'기사{i+1} 영상 블록 390 {scheme}')
+                pg.evaluate('window.scrollTo(0,0)'); pg.wait_for_timeout(150)
             check(G, '관련 글 2개', pg.locator('.related-card').count() == 2, str(pg.locator('.related-card').count()))
             check(G, '외부 요청 0건', len(EXTERNAL_REQS) == 0, str(EXTERNAL_REQS[:3]))
             no_overflow(pg, G, f'기사{i+1} 상단 390 {scheme}')

@@ -396,6 +396,8 @@ def render_home():
     brand_pills = f'<button class="pill" type="button" data-filter="all" aria-pressed="true">전체 <span class="cnt">{len(ARTICLES)}</span></button>'
     for b in BRANDS:
         n = opts.get(b["key"], 0)
+        if n == 0:
+            continue  # 글이 0편인 빈 탭은 숨김 — 글이 추가되면 빌드 시 자동으로 다시 보인다
         brand_pills += (
             f'<button class="pill" type="button" data-filter="{b["key"]}" aria-pressed="false">'
             f'{esc(b["label"])} <span class="cnt">{n}</span></button>'
@@ -403,6 +405,8 @@ def render_home():
     cur_pills = ""
     for c in CURATIONS:
         n = opts.get(c["key"], 0)
+        if n == 0:
+            continue  # 글이 0편인 빈 탭은 숨김 — 글이 추가되면 빌드 시 자동으로 다시 보인다
         cur_pills += (
             f'<button class="pill" type="button" data-filter="{c["key"]}" aria-pressed="false">'
             f'<span aria-hidden="true">{c["emoji"]}</span> {esc(c["label"])} <span class="cnt">{n}</span></button>'
@@ -413,6 +417,8 @@ def render_home():
     brand_tiles = ""
     for b in BRANDS:
         n = opts.get(b["key"], 0)
+        if n == 0:
+            continue  # 글이 0편인 빈 탭은 숨김
         soon = "" if n else " is-soon"
         meta = f"글 {n}편" if n else "첫 글 준비 중"
         brand_tiles += (
@@ -425,6 +431,8 @@ def render_home():
     cur_tiles = ""
     for c in CURATIONS:
         n = opts.get(c["key"], 0)
+        if n == 0:
+            continue  # 글이 0편인 빈 탭은 숨김
         soon = "" if n else " is-soon"
         meta = f"글 {n}편" if n else "첫 글 준비 중"
         cur_tiles += (

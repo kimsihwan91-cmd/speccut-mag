@@ -172,6 +172,17 @@ ARTICLE = {
   <li><strong>드라이기</strong> — 무게가 '본체만'인지 '코드 포함'인지 확인한다. 다이슨 HD15 공식 660g은 케이블·플러그를 뺀 값이다.</li>
   <li><strong>공통</strong> — "저소음" 문구보다 시험 성적서·dB 표기가 있는지 확인한다.</li>
 </ul>
+
+<section class="watch" aria-labelledby="watch-title">
+  <p class="eyebrow">WATCH · 1분 영상</p>
+  <h2 id="watch-title">함께 보기 — 드라이기, 1분 사용법 (오답노트)</h2>
+  <p class="watch-lead">머리에 바짝 대고 최고 온도로 말리고 있진 않나요? 수건으로 먼저 물기를 빼고, 10cm 거리에서 말리고, 자꾸 꺼지면 흡입구 필터부터 확인하라는 1분 정리 영상입니다. 한국소비자원의 흡입구 먼지·머리카락 과열 자료를 기준으로 정리했습니다.</p>
+  <div class="watch-links">
+    <a class="watch-link" href="https://www.tiktok.com/@odapnote_kr/video/7722063491481292053" target="_blank" rel="noopener noreferrer" data-video="tiktok">틱톡에서 보기 <span aria-hidden="true">↗</span></a>
+    <a class="watch-link" href="https://www.instagram.com/odapnote_kr/reel/DhPw9P8hzfh" target="_blank" rel="noopener noreferrer" data-video="instagram">인스타그램에서 보기 <span aria-hidden="true">↗</span></a>
+  </div>
+  <p class="watch-meta">제품 오답노트 (@odapnote_kr) · 드라이기 올바른 사용법 편 · SPECCUT과 별도로 제작된 외부 1분 영상입니다.</p>
+</section>
 """,
     "faq": [
         {
