@@ -10,6 +10,7 @@ import functools
 import http.server
 import socketserver
 import xml.etree.ElementTree as ET
+from urllib.parse import urlparse
 
 os.environ['LD_LIBRARY_PATH'] = '/workspace/work/chromedeps/sys/usr/lib/x86_64-linux-gnu:' + os.environ.get('LD_LIBRARY_PATH', '')
 from playwright.sync_api import sync_playwright
@@ -51,6 +52,52 @@ ARTICLE_LINKS = {
     'desk-value-picks-30k-50k': ['logitech-k380s', 'xiaomi-light-1s', 'logitech-g304', 'belkin-70w'],
 }
 DISCLOSURE_TEXT = '이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.'
+WIDGET_ID = '1072538'
+WIDGET_TRACKING = 'AF4104738'
+WIDGET_G_JS = 'https://ads-partners.coupang.com/g.js'
+WIDGET_TITLE = '쿠팡 실시간 가전·디지털 인기상품'
+
+
+def is_coupang_widget_url(u):
+    host = (urlparse(u).hostname or '').lower()
+    return (host == 'coupang.com' or host.endswith('.coupang.com')
+            or host.endswith('.coupangcdn.com') or host.endswith('.coupangcdn.net'))
+
+
+def wait_widget(pg, timeout=25):
+    """쿠팡 다이나믹 배너 iframe이 생기고 상품 실사진이 로드될 때까지 기다린다."""
+    end = time.time() + timeout
+    last = 0
+    while time.time() < end:
+        for fr in pg.frames:
+            if 'ads-partners.coupang.com/widgets.html' in fr.url:
+                try:
+                    last = fr.evaluate("() => Array.from(document.images).filter(i => i.naturalWidth > 0 && i.getBoundingClientRect().width >= 40).length")
+                    if last >= 2:
+                        return fr, last
+                except Exception:
+                    pass
+        pg.wait_for_timeout(400)
+    return None, last
+
+
+def widget_checks(pg, G, label, expect_h):
+    fr, n = wait_widget(pg)
+    check(G, f'쿠팡 다이나믹 배너 iframe 로드 + 상품 실사진 {n}장 · {label}', fr is not None and n >= 2, str(n))
+    info = pg.evaluate("""() => {
+      const f = document.querySelector('iframe[src*="ads-partners.coupang.com/widgets.html"]');
+      if (!f) return null;
+      const r = f.getBoundingClientRect();
+      return {w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, src: f.src};
+    }""")
+    ok_box = bool(info) and info['left'] >= 0 and info['right'] <= info['vw'] + 0.5 and info['w'] >= 280 and abs(info['h'] - expect_h) <= 2
+    check(G, f'위젯 iframe 크기·위치 (높이 {expect_h}px) · {label}', ok_box, json.dumps(info, ensure_ascii=False))
+    check(G, f'위젯 URL에 id={WIDGET_ID} · trackingCode={WIDGET_TRACKING} · {label}', bool(info) and f'id={WIDGET_ID}' in info['src'] and f'trackingCode={WIDGET_TRACKING}' in info['src'], (info or {}).get('src', ''))
+    if info:
+        pg.locator('.live-widget').scroll_into_view_if_needed()
+        pg.wait_for_timeout(250)
+        no_overflow(pg, G, f'위젯 위치 · {label}')
+    return fr, n
 
 
 def check(group, name, ok, detail=''):
@@ -72,7 +119,7 @@ def serve():
 threading.Thread(target=serve, daemon=True).start()
 time.sleep(0.3)
 
-CONSOLE_ERRORS, PAGE_ERRORS, EXTERNAL_REQS = [], [], []
+CONSOLE_ERRORS, PAGE_ERRORS, EXTERNAL_REQS, WIDGET_REQS = [], [], [], []
 
 OVERFLOW_JS = """() => {
   const vw = window.innerWidth;
@@ -145,6 +192,9 @@ def make_ctx(browser, scheme='light', width=390, height=844):
         u = req.url
         if u.startswith(f'http://127.0.0.1:{PORT}') or u.startswith('blob:') or u.startswith('data:'):
             r.continue_()
+        elif is_coupang_widget_url(u):
+            WIDGET_REQS.append(u)
+            r.continue_()   # 쿠팡 파트너스 공식 다이나믹 배너(실사진·실시간 가격) — 승인된 외부 요청
         else:
             EXTERNAL_REQS.append(u)
             r.abort()
@@ -157,7 +207,8 @@ def full_shot(browser, path, out, scheme='light', width=390, height=844):
     ctx = browser.new_context(viewport={'width': width, 'height': height}, locale='ko-KR',
                               color_scheme=scheme, device_scale_factor=1)
     pg = ctx.new_page()
-    pg.goto(f'http://127.0.0.1:{PORT}{path}', wait_until='networkidle')
+    pg.goto(f'http://127.0.0.1:{PORT}{path}', wait_until='load')
+    wait_widget(pg)
     pg.wait_for_timeout(350)
     pg.screenshot(path=out, full_page=True)
     ctx.close()
@@ -179,7 +230,25 @@ check(G, '임시 이름(SPECNOTE/테크노트) 잔존 없음', not any(('SPECNOT
 check(G, '브랜드명 SPECCUT·스펙컷 전 페이지 반영', all(('SPECCUT' in h and '스펙컷' in h) for h in html_all.values()))
 check(G, '서브 태그라인 전 페이지 반영', all(('거품 빼고 핵심만' in h) for h in html_all.values()))
 check(G, '가짜 후기·가짜 별점 문구 없음', not any(re.search(r'(★\s*\d\.\d|리뷰\s*\d+건|평점\s*\d\.\d)', h) for h in html_all.values()))
-check(G, '외부 <script src> 없음(오프라인)', not any(re.search(r'<script[^>]+src="https?://', h) for h in html_all.values()))
+check(G, '외부 <script src>는 쿠팡 파트너스 다이나믹 배너 g.js 하나뿐', all(
+    sorted(set(re.findall(r'<script[^>]+src="(https?://[^"]+)"', h))) == [WIDGET_G_JS] for h in html_all.values()),
+    str({rel: re.findall(r'<script[^>]+src="(https?://[^"]+)"', h) for rel, h in html_all.items()}))
+GW = '쿠팡:위젯'
+for rel, h in html_all.items():
+    check(GW, f'공식 다이나믹 배너 위젯 1개(중복 0) · {rel}', h.count('data-coupang-widget="' + WIDGET_ID + '"') == 1 and h.count(WIDGET_G_JS) == 1 and h.count('new PartnersCoupang.G(') == 1,
+          f"widget={h.count('data-coupang-widget')} gjs={h.count(WIDGET_G_JS)} G={h.count('new PartnersCoupang.G(')}")
+    check(GW, f'위젯 코드에 id {WIDGET_ID} · trackingCode {WIDGET_TRACKING} · width 100% · template carousel · {rel}',
+          all(x in h for x in ['"id":' + WIDGET_ID, '"trackingCode":"' + WIDGET_TRACKING + '"', '"width":"100%"', '"template":"carousel"']))
+    check(GW, f'위젯 섹션 제목·대가성 문구 인접 · {rel}',
+          WIDGET_TITLE in h and bool(re.search(r'<div class="live-widget"[^>]*>.*?</div>\s*<p class="live-disc">' + re.escape(DISCLOSURE_TEXT), h, flags=re.S)), rel)
+    check(GW, f'위젯이 기존 제휴 링크·대가성 고지를 대체하지 않음 · {rel}',
+          'class="aff-bar"' in h and h.count('class="buy-box-disc">' + DISCLOSURE_TEXT) == h.count('class="buy-box"'))
+    if rel == 'index.html':
+        pos_ok = h.find('id="shop"') < h.find('data-coupang-widget') < h.find('<footer')
+    else:
+        pos_ok = h.find('이 글의 상품 — 쿠팡 가격 확인') < h.find('data-coupang-widget') < h.find('class="related"')
+    check(GW, f'위젯 위치: 홈은 #shop 뒤·푸터 앞 / 글은 하단 buy-box 뒤·관련 글 앞 · {rel}', pos_ok,
+          f"widget={h.find('data-coupang-widget')}")
 check(G, '외부 <link rel="stylesheet" href="http> 없음(오프라인)', not any(re.search(r'<link[^>]+rel="stylesheet"[^>]+href="https?://', h) for h in html_all.values()))
 
 sitemap = open(os.path.join(SITE, 'sitemap.xml'), encoding='utf-8').read()
@@ -255,7 +324,7 @@ with sync_playwright() as pw:
     G = 'E2E:홈390-라이트'
     ctx = make_ctx(browser, 'light', 390, 844)
     pg = ctx.new_page(); attach(pg)
-    pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='networkidle')
+    pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='load')
     pg.wait_for_timeout(350)
 
     check(G, '타이틀 SPECCUT·스펙컷', 'SPECCUT' in pg.title() and '스펙컷' in pg.title(), pg.title())
@@ -276,6 +345,9 @@ with sync_playwright() as pw:
     check(G, '폰트 Pretendard 로드', pg.evaluate("() => document.fonts.check('16px \"Pretendard Variable\"')") is True, str(pg.evaluate("() => document.fonts.status")))
     check(G, '외부 <img> 0개', pg.evaluate('document.images.length') == 0)
     no_overflow(pg, G, '홈 390 라이트')
+    check(G, '쿠팡 실시간 위젯 섹션 제목·대가성 문구', pg.locator('#live .section-title').inner_text() == WIDGET_TITLE and DISCLOSURE_TEXT in pg.locator('#live .live-disc').inner_text())
+    widget_checks(pg, G, '홈 390 라이트', 96)
+    pg.evaluate('window.scrollTo(0, 0)'); pg.wait_for_timeout(120)
 
     # filter interactions
     G = 'E2E:필터'
@@ -301,7 +373,7 @@ with sync_playwright() as pw:
 
     # card link → article
     pg.locator('.article-card[data-article="%s"] .card-title a' % SLUGS[0]).click()
-    pg.wait_for_load_state('networkidle'); pg.wait_for_timeout(200)
+    pg.wait_for_load_state('load'); pg.wait_for_timeout(200)
     check(G, '카드 클릭 → 기사1 이동', pg.url.endswith(f'/posts/{SLUGS[0]}.html'), pg.url)
     pg.evaluate('window.scrollTo(0,0)'); pg.wait_for_timeout(250)
     pg.screenshot(path=os.path.join(DL, 'channel-tech-article.png'))
@@ -313,7 +385,7 @@ with sync_playwright() as pw:
             G = f'E2E:기사{i+1}-{scheme}'
             ctx = make_ctx(browser, scheme, 390, 844)
             pg = ctx.new_page(); attach(pg)
-            pg.goto(f'http://127.0.0.1:{PORT}/posts/{slug}.html', wait_until='networkidle')
+            pg.goto(f'http://127.0.0.1:{PORT}/posts/{slug}.html', wait_until='load')
             pg.wait_for_timeout(300)
             check(G, 'h1 1개 존재', pg.locator('h1').count() == 1)
             check(G, '타이틀에 SPECCUT', 'SPECCUT' in pg.title(), pg.title())
@@ -337,6 +409,9 @@ with sync_playwright() as pw:
             check(G, '관련 글 2개', pg.locator('.related-card').count() == 2, str(pg.locator('.related-card').count()))
             check(G, '외부 요청 0건', len(EXTERNAL_REQS) == 0, str(EXTERNAL_REQS[:3]))
             no_overflow(pg, G, f'기사{i+1} 상단 390 {scheme}')
+            check(G, '쿠팡 실시간 위젯 섹션 제목·대가성 문구', pg.locator('#live .section-title').inner_text() == WIDGET_TITLE and DISCLOSURE_TEXT in pg.locator('#live .live-disc').inner_text())
+            widget_checks(pg, G, f'기사{i+1} 390 {scheme}', 96)
+            pg.evaluate('window.scrollTo(0, 0)'); pg.wait_for_timeout(120)
 
             # table scroll & sticky first column
             if pg.locator('.table-scroll').count() > 0:
@@ -376,7 +451,7 @@ with sync_playwright() as pw:
     G = 'E2E:홈-다크'
     ctx = make_ctx(browser, 'dark', 390, 844)
     pg = ctx.new_page(); attach(pg)
-    pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='networkidle')
+    pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='load')
     pg.wait_for_timeout(300)
     bg = pg.evaluate("() => getComputedStyle(document.body).backgroundColor")
     check(G, 'prefers-color-scheme: dark → 배경 #0E0F11', bg == 'rgb(14, 15, 17)', bg)
@@ -388,7 +463,7 @@ with sync_playwright() as pw:
     check(G, '토글 → data-theme=light', pg.evaluate("() => document.documentElement.getAttribute('data-theme')") == 'light')
     bg2 = pg.evaluate("() => getComputedStyle(document.body).backgroundColor")
     check(G, '토글 후 배경 #FFFFFF', bg2 == 'rgb(255, 255, 255)', bg2)
-    pg.reload(wait_until='networkidle'); pg.wait_for_timeout(200)
+    pg.reload(wait_until='load'); pg.wait_for_timeout(200)
     check(G, '새로고침 후에도 라이트 유지', pg.evaluate("() => document.documentElement.getAttribute('data-theme')") == 'light')
     pg.locator('[data-theme-toggle]').click(); pg.wait_for_timeout(150)
     check(G, '다시 토글 → dark 저장', pg.evaluate("() => document.documentElement.getAttribute('data-theme')") == 'dark')
@@ -398,17 +473,19 @@ with sync_playwright() as pw:
     G = 'E2E:홈-데스크톱'
     ctx = make_ctx(browser, 'light', 1280, 900)
     pg = ctx.new_page(); attach(pg)
-    pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='networkidle')
+    pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='load')
     pg.wait_for_timeout(300)
     no_overflow(pg, G, '홈 1280')
     check(G, '데스크톱 내비 노출', pg.locator('.nav').first.is_visible())
     pg.screenshot(path=os.path.join(SHOTS, 'home-desktop-light-fold.png'))
+    widget_checks(pg, G, '홈 1280', 140)
     # article desktop
-    pg.goto(f'http://127.0.0.1:{PORT}/posts/{SLUGS[0]}.html', wait_until='networkidle'); pg.wait_for_timeout(250)
+    pg.goto(f'http://127.0.0.1:{PORT}/posts/{SLUGS[0]}.html', wait_until='load'); pg.wait_for_timeout(250)
     no_overflow(pg, G, '기사1 1280')
     pg.screenshot(path=os.path.join(SHOTS, 'article-desktop-light-fold.png'))
+    widget_checks(pg, G, '기사1 1280', 140)
     # click related card
-    pg.locator('.related-card a.related-viz').first.click(); pg.wait_for_load_state('networkidle'); pg.wait_for_timeout(200)
+    pg.locator('.related-card a.related-viz').first.click(); pg.wait_for_load_state('load'); pg.wait_for_timeout(200)
     check(G, '관련 글 클릭 → 다른 기사 이동', '/posts/' in pg.url and not pg.url.endswith(SLUGS[0] + '.html'), pg.url)
     ctx.close()
 
@@ -416,7 +493,7 @@ with sync_playwright() as pw:
     G = 'E2E:홈390-캡처'
     ctx = make_ctx(browser, 'light', 390, 844)
     pg = ctx.new_page(); attach(pg)
-    pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='networkidle')
+    pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='load')
     pg.wait_for_timeout(400)
     pg.screenshot(path=os.path.join(DL, 'channel-tech-home.png'))
     ctx.close()
@@ -429,10 +506,12 @@ with sync_playwright() as pw:
         G = f'E2E:홈-{w}'
         ctx = make_ctx(browser, 'light', w, h)
         pg = ctx.new_page(); attach(pg)
-        pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='networkidle'); pg.wait_for_timeout(250)
+        pg.goto(f'http://127.0.0.1:{PORT}/index.html', wait_until='load'); pg.wait_for_timeout(250)
         no_overflow(pg, G, f'홈 {w}')
-        pg.goto(f'http://127.0.0.1:{PORT}/posts/{SLUGS[1]}.html', wait_until='networkidle'); pg.wait_for_timeout(250)
+        widget_checks(pg, G, f'홈 {w}', 140)
+        pg.goto(f'http://127.0.0.1:{PORT}/posts/{SLUGS[1]}.html', wait_until='load'); pg.wait_for_timeout(250)
         no_overflow(pg, G, f'기사2 {w}')
+        widget_checks(pg, G, f'기사2 {w}', 140)
         ctx.close()
 
     browser.close()
@@ -441,7 +520,10 @@ with sync_playwright() as pw:
 G = 'E2E:전역'
 check(G, '콘솔 에러 0건', len(CONSOLE_ERRORS) == 0, str(CONSOLE_ERRORS[:5]))
 check(G, '페이지 에러 0건', len(PAGE_ERRORS) == 0, str(PAGE_ERRORS[:5]))
-check(G, '외부 네트워크 요청 0건(오프라인)', len(EXTERNAL_REQS) == 0, str(EXTERNAL_REQS[:5]))
+check(G, '외부 네트워크 요청 0건(쿠팡 공식 위젯 외)', len(EXTERNAL_REQS) == 0, str(EXTERNAL_REQS[:5]))
+check(G, '쿠팡 공식 위젯 요청 실제 발생(g.js·widgets.html·상품 썸네일)',
+      any('ads-partners.coupang.com/g.js' in u for u in WIDGET_REQS) and any('ads-partners.coupang.com/widgets.html' in u for u in WIDGET_REQS)
+      and any('coupangcdn.com' in u for u in WIDGET_REQS), f'{len(WIDGET_REQS)} reqs')
 for f in ['channel-tech-home.png', 'channel-tech-article.png']:
     fp = os.path.join(DL, f)
     check(G, f'스크린샷 저장 · downloads/{f}', os.path.isfile(fp) and os.path.getsize(fp) > 10000, str(os.path.getsize(fp) if os.path.isfile(fp) else 0))

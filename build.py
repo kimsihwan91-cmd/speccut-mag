@@ -14,7 +14,7 @@ import shutil
 from content import (
     CONFIG, BRANDS, CURATIONS, ALL_FILTERS, FILTER_LABEL, DISCLOSURE, ARTICLES,
 )
-from content.common import COUPANG_DISCLOSURE, PARTNER_PRODUCTS
+from content.common import COUPANG_DISCLOSURE, PARTNER_PRODUCTS, COUPANG_WIDGET
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SITE = os.path.join(ROOT, "site")
@@ -323,6 +323,29 @@ def partner_hub() -> str:
 """
 
 
+def live_picks(container: bool = True) -> str:
+    """쿠팡 파트너스 공식 다이나믹 배너 (카테고리 베스트 · 가전디지털).
+
+    실물 상품 사진·실시간 가격·AF4104738 트래킹이 쿠팡 공식 위젯 안에서 갱신된다(합법).
+    개별 11종 상품 실사진 위젯은 파트너 최종 승인 후 이 자리에서 교체한다.
+    """
+    w = COUPANG_WIDGET
+    cls = "container section live-picks" if container else "live-picks live-picks-inline"
+    return f"""
+<section class="{cls}" id="live" aria-label="{esc(w['title'])}">
+  <div class="live-head">
+    <div><p class="eyebrow">{esc(w['eyebrow'])}</p><h2 class="section-title">{esc(w['title'])}</h2></div>
+    <p class="live-sub">{esc(w['sub'])}</p>
+  </div>
+  <div class="live-widget" data-coupang-widget="{esc(w['id'])}" data-template="{esc(w['template'])}" data-tracking="{esc(w['tracking_code'])}">
+    <script src="https://ads-partners.coupang.com/g.js"></script>
+    <script>(function(){{var h=window.matchMedia('(max-width: 639px)').matches?{int(w['height_mobile'])}:{int(w['height_desktop'])};new PartnersCoupang.G({{"id":{int(w['id'])},"template":"{esc(w['template'])}","trackingCode":"{esc(w['tracking_code'])}","width":"100%","height":h,"tsource":""}});}})();</script>
+  </div>
+  <p class="live-disc">{esc(COUPANG_DISCLOSURE)} <span class="live-disc-sub">{esc(w['note'])}</span></p>
+</section>
+"""
+
+
 def footer(home_href: str) -> str:
     return f"""
 <footer class="site-footer">
@@ -528,6 +551,8 @@ def render_home():
   </section>
 
   {partner_hub()}
+
+  {live_picks()}
 </main>
 """
         + footer("index.html")
@@ -688,6 +713,7 @@ def render_article(a):
       </div>
 
       {buy_box(a["products"], "이 글의 상품 — 쿠팡 가격 확인", note="본문 확인일 기준")}
+      {live_picks(container=False)}
       {render_related(a)}
 
       <div class="back-home"><a class="btn-ghost" href="../index.html">← {esc(cfg['brand'])} 홈으로</a></div>

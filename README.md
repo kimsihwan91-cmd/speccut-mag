@@ -16,7 +16,7 @@
 | `content/common.py` | **채널명·태그라인·도메인·쿠팡 파트너 ID 한 곳 설정** |
 | `content/art_*.py` | 글 3편 본문·요약·FAQ·출처 데이터 |
 | `build.py` | 정적 사이트 빌더 (`python3 build.py`) |
-| `e2e_test.py` | Playwright E2E + 390px 오버플로 + 라이트/다크 검증 (132개 체크) |
+| `e2e_test.py` | Playwright E2E + 390px 오버플로 + 라이트/다크 검증 (240개 체크) |
 | `downloads/channel-tech-home.png`, `downloads/channel-tech-article.png` | 390×844 모바일 라이트 스크린샷 2장 (눈검수 완료) |
 
 ## 2. 빌드 · 테스트
@@ -82,6 +82,16 @@ Playwright는 `http://127.0.0.1:8171` 로컬 서버에서만 접속하고, 외�
   - 글 2(드라이기·청소기): 다이슨 Gen5 `jMNrOtJthQ` · LG A9S AX9984GE `jMNsrUpDz2` · LG A9S AX947AWE `jMNs1F9CP6` · 다이슨 슈퍼소닉 HD15 `jMNtAUBodg`
   - 글 3(데스크): 로지텍 K380s `jMNt5xwjXE` · 샤오미 미지아 조명 1S `jMNuI7ZLHw` · 로지텍 G304 `jMNvAhWW5c` · 벨킨 70W `jMNwaj4wdE`
 - 빈 '0' 탭(SONY·숨은 데스크템·삶의 질 상승템)은 2026-12-26 Muse 확인(Y)로 숨김 처리(데이터는 유지).
+
+### 쿠팡 파트너스 공식 다이나믹 배너 (2026-12-26 추가 · 실물 사진)
+
+- **발급**: `partners.coupang.com` → `링크 생성` → `다이나믹 배너` → `배너 만들기` (배너 타입 `카테고리 베스트`, 배너 데이터 `가전디지털`, 680×140, 테두리 있음) → 위젯 ID **`1072538`** · `template=carousel` · `trackingCode=AF4104738`.
+- **코드** (`content/common.py` → `COUPANG_WIDGET`, `build.py` → `live_picks()`):
+  `<script src="https://ads-partners.coupang.com/g.js"></script>` + `new PartnersCoupang.G({id:1072538, template:"carousel", trackingCode:"AF4104738", width:"100%", height:h})` — `h`는 639px 이하에서 96(상품 2개), 그 이상은 140(상품 6~7개)으로 반응형 전환.
+- **배치**: 홈 `#shop`(이번 호 상품 11종) 바로 뒤 · 글 3편은 하단 `이 글의 상품` buy-box 바로 뒤(관련 글 앞) — 별도 섹션 `#live` (`LIVE DEALS · COUPANG` / `쿠팡 실시간 가전·디지털 인기상품`).
+- **대가성**: 위젯 바로 아래 `.live-disc`에 표준 문구 + "카테고리 베스트 자동 노출(특정 상품 추천 아님)" 한 줄. 기존 상단 aff-bar·buy-box·푸터 3중 고지는 그대로.
+- **제한**: 파트너 최종 승인 전(상품 검색 API `403`)이라 11종 개별 상품 위젯은 못 받음 → 승인 후 같은 자리에서 상품별 위젯으로 교체 가능.
+- **검증**: 로컬 E2E 240/240 PASS — 390·768·1280에서 iframe 실사진 로드·AF4104738 트레킹·가로 넘침 0px·pageerror 0. 외부 요청은 쿠팡 위젯 도메인만 허용.
 
 ## 7. 배포 상태 체크리스트 (2026-12-24 라이브 배포 완료)
 
